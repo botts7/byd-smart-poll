@@ -248,6 +248,14 @@ def test_pick_originals_keeps_user_values():
     assert pick_originals(Intervals(600, 900), Settings()) == Intervals(600, 900)
 
 
+def test_pick_originals_without_the_gps_number():
+    from bsp.modes import BYD_DEFAULTS, Intervals, pick_originals
+
+    assert pick_originals(Intervals(600, None), Settings()) == Intervals(600, None)
+    # Our own parked rate, with no GPS number to tell it by.
+    assert pick_originals(Intervals(3600, None), Settings()) == BYD_DEFAULTS
+
+
 def test_pick_originals_ignores_our_own_values():
     from bsp.modes import BYD_DEFAULTS, Intervals, pick_originals
 

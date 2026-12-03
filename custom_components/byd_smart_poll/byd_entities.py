@@ -27,9 +27,9 @@ class BydEntities:
     vin: str
     car_name: str
     telemetry_interval: str
-    gps_interval: str
     vehicle_on: str
     soc: str
+    gps_interval: str | None = None
     polling_disabled: str | None = None
     charging: str | None = None
     battery_power: str | None = None
@@ -142,8 +142,10 @@ def resolve(hass: HomeAssistant, device_id: str) -> BydEntities:
     return BydEntities(vin=vin, car_name=device_name(hass, device_id) or f"BYD {vin[-6:]}", **found)
 
 
-def interval_entities(hass: HomeAssistant, vin: str) -> tuple[str, str] | None:
-    """The car's telemetry and GPS poll interval numbers, or None if either is gone.
+def interval_entities(hass: HomeAssistant, vin: str) -> tuple[str, str | None] | None:
+    """The car's telemetry and GPS poll interval numbers, or None if telemetry is gone.
+
+    GPS is None for a car without the GPS number (see BYD_REQUIRED).
 
     Found on their own by unique ID, so a disabled sensor that resolve() needs, or a BYD
     device made again, does not stop the original intervals going back when Smart Poll is
@@ -155,7 +157,7 @@ def interval_entities(hass: HomeAssistant, vin: str) -> tuple[str, str] | None:
         for key in ("telemetry_interval", "gps_interval")
     ]
     telemetry, gps = found
-    if telemetry is None or gps is None:
+    if telemetry is None:
         return None
     return telemetry, gps
 

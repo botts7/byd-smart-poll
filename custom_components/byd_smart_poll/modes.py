@@ -19,10 +19,16 @@ class Mode(StrEnum):
 
 @dataclass(frozen=True)
 class Intervals:
-    """Poll intervals in seconds, as written to the BYD integration's number entities."""
+    """Poll intervals in seconds, as written to the BYD integration's number entities.
+
+    GPS is None for a car without the GPS number: left alone.
+    """
 
     telemetry: int
-    gps: int
+    gps: int | None
+
+    def without_gps(self) -> Intervals:
+        return Intervals(self.telemetry, None)
 
 
 @dataclass(frozen=True)
@@ -70,6 +76,8 @@ def pick_originals(current: Intervals | None, settings: Settings) -> Intervals:
     would be our own values, and turning this off would leave the car on them.
     """
     ours = {settings.intervals(mode, home=home) for mode in Mode for home in (False, True)}
+    if current is not None and current.gps is None:
+        ours = {intervals.without_gps() for intervals in ours}
     if current is None or current in ours:
         return BYD_DEFAULTS
     return current

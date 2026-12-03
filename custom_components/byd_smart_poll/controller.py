@@ -339,7 +339,9 @@ class SmartPollController:
         )
         self._unsubs.append(
             async_track_state_change_event(
-                self.hass, [b.telemetry_interval, b.gps_interval], self._async_interval_changed
+                self.hass,
+                [e for e in (b.telemetry_interval, b.gps_interval) if e],
+                self._async_interval_changed,
             )
         )
         if b.last_updated:
@@ -491,6 +493,7 @@ class SmartPollController:
     async def async_restore_originals(self) -> None:
         originals = self._stored.get("originals")
         restore = Intervals(originals["telemetry"], originals["gps"]) if originals else BYD_DEFAULTS
+        restore = self._for_numbers(restore)
         _LOGGER.info("Restoring BYD intervals %s s / %s s", restore.telemetry, restore.gps)
         self._set_restore_pending(not await self._set_intervals(restore))
         if self._restore_pending:
@@ -883,10 +886,18 @@ class SmartPollController:
 
     def _current_intervals(self) -> Intervals | None:
         telemetry = _number(self._state(self.byd.telemetry_interval))
+        if telemetry is None:
+            return None
+        if not self.byd.gps_interval:
+            return Intervals(int(telemetry), None)
         gps = _number(self._state(self.byd.gps_interval))
-        if telemetry is None or gps is None:
+        if gps is None:
             return None
         return Intervals(int(telemetry), int(gps))
+
+    def _for_numbers(self, intervals: Intervals) -> Intervals:
+        """The intervals as the BYD numbers can hold them: no GPS without its number."""
+        return intervals if self.byd.gps_interval else intervals.without_gps()
 
     # ---------- events ----------
 
@@ -1319,6 +1330,7 @@ class SmartPollController:
             )
 
     async def _async_apply(self, target: Intervals, reason: str) -> None:
+        target = self._for_numbers(target)
         if not self._active or not self._writes.due(target):
             return
         before = self._current_intervals()
@@ -1349,7 +1361,12 @@ class SmartPollController:
         # hour. On 0.0.93 the poll is harmless. Charging times its own polls.
         if target.telemetry < before.telemetry and self.mode is not Mode.CHARGING:
             await self._async_poll(f"faster rate ({reason})", for_rate=True)
-        if target.gps < before.gps and self.byd.tracker:
+        if (
+            target.gps is not None
+            and before.gps is not None
+            and target.gps < before.gps
+            and self.byd.tracker
+        ):
             await self._async_update_entity(self.byd.tracker)
 
     def _cancel_just_parked_polls(self) -> None:
@@ -1522,7 +1539,7 @@ class SmartPollController:
                 ),
                 (self.byd.gps_interval, target.gps, current.gps if current else None),
             ):
-                if now_value == value:
+                if entity_id is None or value is None or now_value == value:
                     continue
                 try:
                     await self.hass.services.async_call(
@@ -1562,11 +1579,10 @@ class SmartPollController:
             _LOGGER.warning(
                 "Something else keeps setting the BYD poll intervals (to %s, wanted %s): "
                 "not writing them again until the wanted intervals change or BYD Vehicle "
-                "reloads. Turn off any automation or other tool that sets %s or %s",
+                "reloads. Turn off any automation or other tool that sets %s",
                 current,
                 target,
-                self.byd.telemetry_interval,
-                self.byd.gps_interval,
+                " or ".join(e for e in (self.byd.telemetry_interval, self.byd.gps_interval) if e),
             )
 
     def _save(self) -> None:

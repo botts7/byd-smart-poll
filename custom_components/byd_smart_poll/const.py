@@ -77,5 +77,7 @@ BYD_ENTITY_SUFFIXES = {
     "last_updated": "_realtime_last_updated",
     "gps_last_updated": "_gps_gps_last_updated",
 }
-# Without these the integration cannot work. The rest are used when present.
-BYD_REQUIRED = ("telemetry_interval", "gps_interval", "vehicle_on", "soc")
+# Without these the integration cannot work. The rest are used when present: BYD Vehicle
+# 0.0.102 and newer only adds the GPS interval number for a car that reports location
+# (and a shared-account guest with that permission).
+BYD_REQUIRED = ("telemetry_interval", "vehicle_on", "soc")

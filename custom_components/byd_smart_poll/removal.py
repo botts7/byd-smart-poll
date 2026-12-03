@@ -36,8 +36,9 @@ def _value(hass: HomeAssistant, entity_id: str) -> float | None:
         return None
 
 
-def _targets(numbers: tuple[str, str], restore: Intervals) -> dict[str, int]:
-    return dict(zip(numbers, (restore.telemetry, restore.gps), strict=True))
+def _targets(numbers: tuple[str, str | None], restore: Intervals) -> dict[str, int]:
+    pairs = zip(numbers, (restore.telemetry, restore.gps), strict=True)
+    return {entity_id: value for entity_id, value in pairs if entity_id and value is not None}
 
 
 async def _async_write(hass: HomeAssistant, targets: dict[str, int]) -> dict[str, int]:
@@ -66,7 +67,7 @@ def cancel_restore_retry(hass: HomeAssistant, key: str) -> None:
 
 
 async def async_restore_intervals(
-    hass: HomeAssistant, numbers: tuple[str, str], restore: Intervals, *, key: str
+    hass: HomeAssistant, numbers: tuple[str, str | None], restore: Intervals, *, key: str
 ) -> bool:
     """Write the original intervals back. Returns True if the numbers hold them now.
 
@@ -75,20 +76,17 @@ async def async_restore_intervals(
     left alone. A warning names the values. `key` (the car's VIN) lets a new entry for
     the same car stop the listener (see cancel_restore_retry).
     """
-    telemetry, gps = numbers
     cancel_restore_retry(hass, key)
     _LOGGER.info("Restoring BYD intervals %s s / %s s", restore.telemetry, restore.gps)
-    pending = await _async_write(hass, _targets(numbers, restore))
+    targets = _targets(numbers, restore)
+    pending = await _async_write(hass, targets)
     if not pending:
         return True
     _LOGGER.warning(
         "Could not put the BYD poll intervals back (BYD Vehicle may be reloading or "
         "unavailable). Trying again when they come back, until Home Assistant restarts. If "
-        "they are still not back by then, set %s to %s and %s to %s by hand",
-        telemetry,
-        restore.telemetry,
-        gps,
-        restore.gps,
+        "they are still not back by then, set them by hand: %s",
+        ", ".join(f"{entity_id} to {value}" for entity_id, value in targets.items()),
     )
     unsub: Callable[[], None] | None = None
 

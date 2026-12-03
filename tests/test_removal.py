@@ -50,6 +50,14 @@ def test_restore_takes_straight_away(hass):
     assert hass.listeners == []
 
 
+def test_restore_without_the_gps_number_writes_telemetry_only(hass):
+    hass.set(TELEMETRY, "3600.0")
+    restored = removal.async_restore_intervals(hass, (TELEMETRY, None), ORIGINALS, key=DEVICE)
+    assert asyncio.run(restored)
+    assert hass.writes() == [(TELEMETRY, 300)]
+    assert hass.listeners == []
+
+
 def test_unavailable_numbers_warn_and_restore_when_they_come_back(hass, caplog):
     hass.set(TELEMETRY, "unavailable")
     hass.set(GPS, "unavailable")
@@ -166,5 +174,8 @@ def test_interval_numbers_found_by_unique_id(monkeypatch):
     registry = SimpleNamespace(async_get_entity_id=lambda _domain, _platform, uid: ids.get(uid))
     monkeypatch.setattr(byd_entities.er, "async_get", lambda _hass: registry)
     assert byd_entities.interval_entities(None, "VIN") == NUMBERS
+    # A car without the GPS number (BYD Vehicle 0.0.102+, no location).
     del ids["VIN_number_gps_poll_interval"]
+    assert byd_entities.interval_entities(None, "VIN") == (TELEMETRY, None)
+    del ids["VIN_number_realtime_poll_interval"]
     assert byd_entities.interval_entities(None, "VIN") is None

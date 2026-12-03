@@ -440,3 +440,27 @@ def test_signals_in_use_counts_a_button_never_pressed(setup):
     assert controller.signals_in_use() == ["wake hints (1)"]
     hass.set(button, "unavailable")
     assert controller.signals_in_use() == []
+
+
+def test_a_car_without_the_gps_number_gets_telemetry_only(setup):
+    # BYD Vehicle 0.0.102+ only adds the GPS number for a car that reports location.
+    hass, controller, _ = setup
+    controller.byd = replace(controller.byd, gps_interval=None)
+    del hass.data[GPS]
+
+    async def run():
+        await controller.async_evaluate("startup")
+        assert controller._current_intervals() == Intervals(3600, None)
+        assert controller._writes.applied == Intervals(3600, None)
+        hass.set(VEHICLE_ON, "on")
+        await controller.async_evaluate("vehicle on")
+        assert controller._current_intervals() == Intervals(60, None)
+        assert controller._writes.applied == Intervals(60, None)
+        assert all(entity_id == TELEMETRY for entity_id, _ in hass.writes())
+        assert controller._writes.misses == 0
+        # Turning it off puts back the telemetry original only.
+        await controller.async_restore_originals()
+        assert hass.data[TELEMETRY].state == "300.0"
+        assert not controller._restore_pending
+
+    asyncio.run(run())

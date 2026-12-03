@@ -276,6 +276,15 @@ def test_resolve_tells_disabled_from_missing(monkeypatch):
         byd_entities.resolve(None, "device")
 
 
+def test_resolve_works_without_the_gps_number(monkeypatch):
+    # BYD Vehicle 0.0.102+ only adds it for a car that reports location.
+    keys = ["telemetry_interval", "vehicle_on", "soc"]
+    _entity_registry(monkeypatch, [_byd_entity(k) for k in keys])
+    byd = byd_entities.resolve(None, "device")
+    assert byd.telemetry_interval == "x.telemetry_interval"
+    assert byd.gps_interval is None
+
+
 # ---------- config flow ----------
 
 

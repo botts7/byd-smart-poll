@@ -476,9 +476,9 @@ def test_stored_values_from_before_the_bands_are_used_for_both():
 
 
 def test_seed_from_the_battery_size():
-    # An 82.5 kWh pack with 10 % charging losses.
-    assert seed_kwh_per_pct(None, 82.5) == pytest.approx(0.9167, abs=1e-4)
-    assert seed_kwh_per_pct(None, 44.9) == pytest.approx(0.4989, abs=1e-4)
+    # Counted at the battery (see charge_overhead), so the size over 100.
+    assert seed_kwh_per_pct(None, 82.5) == pytest.approx(0.825)
+    assert seed_kwh_per_pct(None, 44.9) == pytest.approx(0.449)
 
 
 def test_seed_setting_overrides_the_battery_size():
@@ -492,3 +492,29 @@ def test_seed_without_either_is_the_default():
 
 def test_seed_is_kept_in_range():
     assert seed_kwh_per_pct(None, 500) == MAX_KWH_PER_PCT
+
+
+def test_polls_back_off_while_the_last_percent_takes_long():
+    # 9 Dec 2026: at 99 % the car took several percent's worth of energy for the last one and
+    # was polled 24 times. Now each early poll in a row waits twice as long.
+    from bsp.charge_tracker import MAX_EARLY_STEP
+
+    tracker = ChargeTracker(0.9)
+    tracker.set_power(0, 7.0)
+    tracker.on_reading(0, 98)
+    ts = 0.0
+    tracker.on_reading(ts, 98)
+    # Reach 99 normally.
+    ts += 0.9 / 7.0 * 3600
+    tracker.on_reading(ts, 99)
+    end = ts + 4 * 0.9 / 7.0 * 3600  # four percent's worth before 100
+    polls = 0
+    while True:
+        ts += tracker.seconds_until_due(ts)
+        if ts >= end:
+            break
+        tracker.on_reading(ts, 99)
+        polls += 1
+    # About 26 polls without the back-off.
+    assert polls <= 9
+    assert MAX_EARLY_STEP == 1.0

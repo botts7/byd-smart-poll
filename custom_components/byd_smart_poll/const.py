@@ -23,6 +23,7 @@ CONF_PARKED_GPS = "parked_gps"
 CONF_DRIVING_TELEMETRY = "driving_telemetry"
 CONF_DRIVING_GPS = "driving_gps"
 CONF_CHARGING_SAFETY = "charging_safety"
+CONF_STILL_TELEMETRY = "still_telemetry"
 CONF_KWH_PER_PCT = "kwh_per_pct"
 CONF_BATTERY_KWH = "battery_kwh"
 CONF_KWH_BAND_EDGE = "kwh_band_edge"
@@ -73,6 +74,7 @@ BYD_ENTITY_SUFFIXES = {
     "battery_power": "_realtime_battery_power",
     "tracker": "_tracker",
     "odometer": "_realtime_total_mileage",
+    "speed": "_realtime_speed",
     # Changes once per real reading from the car, so it counts polls that reached the car.
     "last_updated": "_realtime_last_updated",
     "gps_last_updated": "_gps_gps_last_updated",

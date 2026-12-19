@@ -35,6 +35,7 @@ class BydEntities:
     battery_power: str | None = None
     tracker: str | None = None
     odometer: str | None = None
+    speed: str | None = None
     last_updated: str | None = None
     gps_last_updated: str | None = None
 

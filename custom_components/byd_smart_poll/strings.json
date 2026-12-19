@@ -136,6 +136,7 @@
           "parked_gps": "GPS poll interval when not driving",
           "driving_telemetry": "Driving: telemetry poll interval",
           "driving_gps": "Driving: GPS poll interval",
+          "still_telemetry": "Car on but not moving: telemetry poll interval",
           "charging_safety": "Charging: longest gap between polls",
           "battery_kwh": "Battery size (kWh)",
           "kwh_per_pct": "Energy per 1% of battery, starting guess",
@@ -147,13 +148,14 @@
         "data_description": {
           "parked_telemetry": "Parked and not charging away from home, or when where the car is cannot be told. Each poll wakes the car and costs battery.",
           "charging_safety": "While charging, polls are timed to when the next percent should tick over. This is only a backstop.",
-          "kwh_per_pct": "Optional. Overrides the guess from the battery size. Learned while charging and kept between sessions, separately below and above the band edge. Typing a new value here starts the learning again from it for both. While it is set, the battery size is not used. With neither set, 0.6 kWh.",
+          "kwh_per_pct": "Optional. Counted at the battery: the charger's power less the car's own charging overhead, which is measured while charging. Overrides the guess from the battery size. Learned while charging and kept between sessions, separately below and above the band edge. Typing a new value here starts the learning again from it for both. While it is set, the battery size is not used. With neither set, 0.6 kWh.",
           "parked_home_telemetry": "At home is the charger cable connected, or the last GPS fix in your home zone with no drive since. The charger and phones report charging and drives without waking the car there, so this can be longer.",
           "kwh_band_edge": "Most cars take more energy per 1% near full. Energy per 1% is learned separately from this battery level up. Changing it keeps what was learned.",
-          "battery_kwh": "Optional. The usable battery size, for a first guess of the energy per 1% before charging has learned it: size divided by 100, plus about 10% for charging losses. Once charging has learned it, changing this keeps what was learned.",
+          "battery_kwh": "Optional. The usable battery size, for a first guess of the energy per 1% before charging has learned it: size divided by 100. Once charging has learned it, changing this keeps what was learned.",
           "charging_min_power": "Charging power that counts as charging, from the charger sensor and from the car's own power reading. Below it the car is plugged in but idle. Raise it if your charger shows standby power while not charging, but keep it well below your slowest charge, such as from a wall socket.",
           "charging_stop_delay": "How long charging must stay below the threshold before it counts as stopped, so a short dip (a cloud over solar) does not end it.",
-          "wake_window": "How long to poll at the driving rate after a phone connects to the car or a wake hint turns on. It ends sooner when polls from about a third of the way in (3 minutes at least) keep finding the car off, but not while a phone is still connected to the car or the wake hint that started it is still on, and not when it started from unplugging with a phone in the car. Each poll in this window wakes the car."
+          "wake_window": "How long to poll at the driving rate after a phone connects to the car or a wake hint turns on. It ends sooner when polls from about a third of the way in (3 minutes at least) keep finding the car off, but not while a phone is still connected to the car or the wake hint that started it is still on, and not when it started from unplugging with a phone in the car. Each poll in this window wakes the car.",
+          "still_telemetry": "When the car has been on for 10 minutes without moving (someone waiting in it, the cabin kept cool), it is polled this often instead of at the driving rate. Back to the driving rate as soon as it moves or a phone connects to it. The car is awake anyway, so this only saves polls, not battery."
         }
       }
     },

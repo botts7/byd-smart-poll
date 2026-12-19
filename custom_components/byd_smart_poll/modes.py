@@ -41,6 +41,8 @@ class Settings:
     parked_gps: int = 28800
     driving_telemetry: int = 60
     driving_gps: int = 120
+    # On but not moving for a while (see still.StillCheck).
+    still_telemetry: int = 300
     # While charging, polls are timed from energy added (see charge_tracker). This is only the
     # safety net in case the energy estimate is wrong.
     charging_safety: int = 1800
@@ -51,7 +53,9 @@ class Settings:
     charging_stop_delay: int = CHARGING_STOP_DELAY
     wake_window: int = WAKE_WINDOW
 
-    def intervals(self, mode: Mode, *, home: bool = False) -> Intervals:
+    def intervals(self, mode: Mode, *, home: bool = False, still: bool = False) -> Intervals:
+        if mode is Mode.DRIVING and still:
+            return Intervals(self.still_telemetry, max(self.still_telemetry, self.driving_gps))
         if mode is Mode.DRIVING:
             return Intervals(self.driving_telemetry, self.driving_gps)
         if mode is Mode.WAKING:
@@ -76,6 +80,7 @@ def pick_originals(current: Intervals | None, settings: Settings) -> Intervals:
     would be our own values, and turning this off would leave the car on them.
     """
     ours = {settings.intervals(mode, home=home) for mode in Mode for home in (False, True)}
+    ours.add(settings.intervals(Mode.DRIVING, still=True))
     if current is not None and current.gps is None:
         ours = {intervals.without_gps() for intervals in ours}
     if current is None or current in ours:

@@ -73,18 +73,26 @@ BYD Vehicle accepts).
 | Field | Default | When to change it |
 |---|---|---|
 | Parked away: telemetry | 3600 s (1 h) | Away from home, or where the car is cannot be told. Each poll wakes the car. Longer saves battery, but a charge or a drive nothing reported is seen later. |
-| Parked at home: telemetry | 3600 s (1 h) | Longer (2 to 4 h) once charger power, cable and a phone signal for every driver all work. See [Diagnostics](#diagnostics). |
+| Parked at home: telemetry | 3600 s (1 h) | Longer (4 h or more) once charger power, cable and a phone signal for every driver all work: charges and drive starts are then seen without polling, and charging polls per percent whatever this is set to. Each parked poll wakes the car (on a Sealion 7 the head unit too, sometimes for about 2 hours). See [Diagnostics](#diagnostics). |
 | GPS when not driving | 28800 s (8 h) | Rarely. A fix is taken at the end of every drive anyway. |
 | Driving: telemetry | 60 s | Also the rate in the wake window. Longer means a drive start is seen later. |
 | Driving: GPS | 120 s | Longer if you do not need a live position. |
+| Car on but not moving: telemetry | 300 s (5 min) | Used once the car has been on for 10 minutes without moving (someone waiting in it, the cabin kept cool). Back to the driving rate as soon as it moves or a phone connects. The car is awake anyway, so this only saves polls. |
 | Charging: longest gap | 1800 s (30 min) | Only a backstop: charge polls are timed per percent. |
-| Battery size (kWh) | empty | Optional, 5 to 250 kWh (plug-in hybrid packs are fine). The usable size gives a first guess of energy per 1%: size / 100 plus about 10 % for losses (82.5 kWh gives 0.917). |
-| Energy per 1%, starting guess | empty | Optional, 0.15 to 3 kWh. Overrides the guess from the battery size. With neither set, 0.6 kWh. Only set it if you know your car's figure. |
+| Battery size (kWh) | empty | Optional, 5 to 250 kWh (plug-in hybrid packs are fine). The usable size gives a first guess of energy per 1%: size / 100 (82.5 kWh gives 0.825). |
+| Energy per 1%, starting guess | empty | Optional, 0.15 to 3 kWh, counted at the battery (see below). Overrides the guess from the battery size. With neither set, 0.6 kWh. Only set it if you know your car's figure. |
 | Energy per 1%: upper band from | 80 % | 50 to 95 %. Energy per 1% is learned separately from this level up, since most cars take more per percent near full. |
 | Charging threshold | 300 W | 50 to 2000 W. Power that counts as charging, from the charger and from the car's own reading. Raise it if your charger shows standby power; keep it well below your slowest charge (a wall socket). |
 | Charging stop delay | 120 s | 0 to 3600 s. How long power must stay under the threshold before charging counts as stopped, so a cloud over solar does not end it. Unplugging ends it at once. |
 | Wake window | 10 min | 1 to 60 min. How long to poll at the driving rate after a phone connects or a wake hint. Raise it if you often sit in the car for a while before driving off. |
 | I do not charge at home (charging page) | off | Tick it if the car is only charged away from home. Repairs then stops asking for a charger sensor. It cannot be ticked together with a charger sensor. |
+
+**Counted at the battery.** The car's charger electronics and pumps take a steady few hundred
+watts while charging (about 300 W on a Sealion 7), more of a slow charge than a fast one. With a
+charger sensor, Smart Poll measures that at every reading (the charger's power less the battery
+power the car reports) and counts only what reaches the battery, so energy per 1% stays the same
+at any charge rate. Values learned before 0.3.0b5 are moved over once, at the first reading of
+the next charge.
 
 **What restarts the learning.** Energy per 1% is learned while charging and kept across
 restarts. Only typing a new value in "Energy per 1%, starting guess" starts both bands again
@@ -242,7 +250,8 @@ Then:
   (up to an hour by default). From then on it is polled per percent as usual;
 - DC fast charging is usually short, so it is often over before an hourly poll would see it.
   The just-parked polls are what catch it;
-- a DC charge with the car switched on counts as driving, which also polls every minute;
+- a DC charge with the car switched on counts as driving, which polls every minute, then every
+  5 minutes once the car has not moved for 10 minutes;
 - "at home" comes from the car's last GPS fix in your home zone.
 
 Public charging is also seen with a home charger set up: away from home with the home cable

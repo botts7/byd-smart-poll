@@ -58,6 +58,7 @@ from .const import (
     CONF_PARKED_HOME_TELEMETRY,
     CONF_PARKED_TELEMETRY,
     CONF_PHONE_BLUETOOTH,
+    CONF_STILL_TELEMETRY,
     CONF_WAKE_HINTS,
     CONF_WAKE_WINDOW,
     DOMAIN,
@@ -401,6 +402,10 @@ class SmartPollOptionsFlow(_SignalSteps, OptionsFlow):
                 ): _seconds(),
                 vol.Required(
                     CONF_DRIVING_GPS, default=current.get(CONF_DRIVING_GPS, defaults.driving_gps)
+                ): _seconds(),
+                vol.Required(
+                    CONF_STILL_TELEMETRY,
+                    default=current.get(CONF_STILL_TELEMETRY, defaults.still_telemetry),
                 ): _seconds(),
                 vol.Required(
                     CONF_CHARGING_SAFETY,

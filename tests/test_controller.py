@@ -5,6 +5,7 @@ cover the wiring between the pure logic and the BYD entities, not Home Assistant
 """
 
 import asyncio
+import logging
 from dataclasses import replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -15,6 +16,8 @@ pytest.importorskip("homeassistant")
 
 from bsp import controller as ctl_mod  # noqa: E402
 from bsp.byd_entities import BydEntities  # noqa: E402
+from bsp.charge_overhead import ChargeOverhead  # noqa: E402
+from bsp.charge_tracker import Bands, ChargeTracker  # noqa: E402
 from bsp.modes import Intervals, Mode, Settings  # noqa: E402
 from homeassistant.core import State  # noqa: E402
 from homeassistant.util import dt as dt_util  # noqa: E402
@@ -462,5 +465,93 @@ def test_a_car_without_the_gps_number_gets_telemetry_only(setup):
         await controller.async_restore_originals()
         assert hass.data[TELEMETRY].state == "300.0"
         assert not controller._restore_pending
+
+    asyncio.run(run())
+
+
+def test_a_car_on_but_not_moving_drops_to_the_still_rate(setup):
+    hass, controller, _ = setup
+    clock = [10_000.0]
+    controller._now = lambda: clock[0]
+    controller._epoch = lambda: 1_000_000.0 + clock[0]
+
+    async def reading(minutes: float, odometer: str) -> None:
+        clock[0] = 10_000.0 + minutes * 60
+        hass.set(ODOMETER, odometer)
+        hass.set(SOC, "80")
+        await controller._async_car_reading()
+
+    async def run():
+        hass.set(VEHICLE_ON, "on")
+        hass.set(ODOMETER, "12345")
+        await controller.async_evaluate("vehicle on")
+        assert controller._current_intervals() == DRIVING
+        for minute in range(1, 10):
+            await reading(minute, "12345")
+        assert controller._current_intervals() == DRIVING
+        await reading(10, "12345")
+        assert controller._current_intervals() == Intervals(300, 300)
+        # It moves: back to the driving rate at once.
+        await reading(15, "12346")
+        assert controller._current_intervals() == DRIVING
+
+    asyncio.run(run())
+
+
+def test_charging_overhead_is_measured_and_moves_energy_per_percent_once(setup):
+    hass, controller, _ = setup
+    charger, battery = "sensor.wallbox_power", "sensor.car_battery_power"
+    controller._charger_power = charger
+    controller.byd = replace(controller.byd, battery_power=battery)
+    controller.mode = Mode.CHARGING
+    controller.tracker = ChargeTracker(Bands(0.94, 1.0))
+    controller._stored["charging_negative"] = False
+    clock = [10_000.0]
+    controller._now = lambda: clock[0]
+
+    async def run():
+        hass.set(charger, "2880", unit_of_measurement="W")
+        hass.set(battery, "2590", unit_of_measurement="W")
+        hass.set(SOC, "70")
+        controller._note_charger_power()
+        # The charger's power has only just settled: not used yet.
+        await controller._async_car_reading()
+        assert controller.overhead.watts_at(2880) is None
+        clock[0] += 180
+        await controller._async_car_reading()
+        assert controller.overhead.watts_at(2880) == pytest.approx(290)
+        # One reading could be taken while the power ramps: nothing moves over yet.
+        assert "kwh_basis" not in controller._stored
+        await controller._async_car_reading()
+        await controller._async_car_reading()
+        assert controller._stored["charge_overhead"]["charger"] == charger
+        stored = ChargeOverhead(controller._stored["charge_overhead"])
+        assert stored.watts_at(2880) == pytest.approx(290, abs=0.5)
+        assert controller._stored["kwh_basis"] == "battery"
+        factor = 1 - 290 / 2880
+        assert controller.tracker.prior.below == pytest.approx(0.94 * factor)
+        assert controller._stored["kwh_per_pct_below"] == pytest.approx(0.94 * factor)
+        # The charge timer counts what reaches the battery.
+        assert controller._charge_power_kw() == pytest.approx(2.59)
+        # Later readings refine the overhead but never move the values again.
+        hass.set(battery, "2580", unit_of_measurement="W")
+        await controller._async_car_reading()
+        assert controller.tracker.prior.below == pytest.approx(0.94 * factor)
+
+    asyncio.run(run())
+
+
+def test_unavailable_numbers_do_not_warn(setup, caplog):
+    # A failed BYD refresh makes the numbers unavailable for a moment, and several evaluations
+    # in the same second used up the retries with a warning (4 Dec 2026).
+    hass, controller, _ = setup
+    _numbers(hass, "unavailable")
+
+    async def run():
+        with caplog.at_level(logging.INFO):
+            for n in range(4):
+                await controller._async_apply(DRIVING, f"try {n}")
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+        # Written again once they come back: see the reload mid-drive test above.
 
     asyncio.run(run())

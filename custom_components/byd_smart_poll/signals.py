@@ -287,8 +287,12 @@ def charge_power_w(
     car_says: bool | None,
     min_power_w: float,
     charging_negative: bool | None = None,
+    overhead_w: float = 0.0,
 ) -> float:
     """Power going into the battery, in W, for timing charge polls.
+
+    `overhead_w` is taken off the charger's power: the part that does not reach the
+    battery (see charge_overhead). The car's own battery power is already what does.
 
     `charger_w` is the trusted charger's power (None without one, unavailable or not
     trusted), `car_w` the car's own battery power from its last reading, `car_says`
@@ -309,7 +313,7 @@ def charge_power_w(
     if charger_w is not None and (
         charger_w >= min_power_w or cable_connected is True or car_says is not True
     ):
-        return max(0.0, charger_w)
+        return max(0.0, charger_w - overhead_w)
     if car_w is None:
         return 0.0
     if car_says is not True or charging_negative is False:

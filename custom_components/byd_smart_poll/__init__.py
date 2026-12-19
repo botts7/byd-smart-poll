@@ -49,6 +49,7 @@ from .const import (
     CONF_PARKED_HOME_TELEMETRY,
     CONF_PARKED_TELEMETRY,
     CONF_PHONE_BLUETOOTH,
+    CONF_STILL_TELEMETRY,
     CONF_WAKE_HINTS,
     CONF_WAKE_WINDOW,
     DOMAIN,
@@ -78,6 +79,7 @@ def settings_from_options(options: dict[str, Any]) -> Settings:
         parked_gps=int(options.get(CONF_PARKED_GPS, defaults.parked_gps)),
         driving_telemetry=int(options.get(CONF_DRIVING_TELEMETRY, defaults.driving_telemetry)),
         driving_gps=int(options.get(CONF_DRIVING_GPS, defaults.driving_gps)),
+        still_telemetry=int(options.get(CONF_STILL_TELEMETRY, defaults.still_telemetry)),
         charging_safety=int(options.get(CONF_CHARGING_SAFETY, defaults.charging_safety)),
         charging_min_power_w=float(
             options.get(CONF_CHARGING_MIN_POWER, defaults.charging_min_power_w)

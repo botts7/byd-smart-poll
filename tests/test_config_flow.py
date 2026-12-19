@@ -132,7 +132,7 @@ def test_strings_have_nothing_hassfest_reads_as_html():
 
 def test_battery_size_is_the_first_guess():
     energy_options = sys.modules["bsp.__init__"].energy_options
-    assert energy_options({CONF_BATTERY_KWH: 82.5})[0] == pytest.approx(0.9167, abs=1e-4)
+    assert energy_options({CONF_BATTERY_KWH: 82.5})[0] == pytest.approx(0.825)
     # The energy per 1% field overrides it.
     assert energy_options({CONF_BATTERY_KWH: 82.5, CONF_KWH_PER_PCT: 0.85})[0] == 0.85
 

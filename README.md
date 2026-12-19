@@ -18,6 +18,10 @@ GPS polling, a Sealion 7 parked for a day showed about 0.14 %/h (roughly 115 W o
 and polls that caught it awake showed it drawing 170 to 290 W. On the same car: 270 polls a
 day, 44 % awake and 2.1 %/day lost at 300 s polling; 22 polls and 6 % awake at hourly.
 
+On some models a poll also wakes the head unit. On a Sealion 7 each parked poll turns the
+screen on for a few minutes, and now and then starts the infotainment computer for about
+2 hours. So a longer parked interval saves more than the T-Box wake alone.
+
 While charging, a poll costs almost nothing (the charger supplies the power), so polls can be
 timed to when the reading actually changes.
 

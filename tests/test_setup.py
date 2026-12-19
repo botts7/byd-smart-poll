@@ -167,7 +167,7 @@ def test_setup_passes_the_settings_of_both_option_groups(setup_env):
     kwargs = setup_env.controllers[-1]
     assert kwargs["no_home_charger"] is True
     assert kwargs["car_bluetooth_partial"] is False
-    assert kwargs["kwh_per_pct"] == pytest.approx(82.5 / 100 / 0.9, abs=0.01)
+    assert kwargs["kwh_per_pct"] == pytest.approx(82.5 / 100, abs=0.01)
     assert kwargs["band_edge"] == 85
     # The battery size is only a starting guess, not a typed energy per 1%.
     assert kwargs["kwh_per_pct_override"] is None

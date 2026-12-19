@@ -42,6 +42,7 @@ from homeassistant.util.unit_conversion import PowerConverter
 
 from . import signal_health
 from .byd_entities import BydEntities
+from .charge_overhead import ChargeOverhead, SteadyPower
 from .charge_tracker import (
     DEFAULT_BAND_EDGE,
     LEGACY_SETTING_KEY,
@@ -106,6 +107,7 @@ from .signals import (
     wake_allowed,
     wake_hint_on,
 )
+from .still import StillCheck
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -185,6 +187,11 @@ class SmartPollController:
         self.tracker = ChargeTracker(Bands.single(kwh_per_pct, band_edge))
         self.meter = DrainMeter()
         self._odometer = OdometerWatch()
+        self._still = StillCheck()
+        # Whether the last intervals applied were the on but not moving ones.
+        self._still_applied = False
+        self.overhead = ChargeOverhead()
+        self._charger_steady = SteadyPower()
         self._newest = NewestReading()
         self.charger_check = ChargerCheck()
         self._charger_sign = ChargerSign()
@@ -268,6 +275,10 @@ class SmartPollController:
         self._stored = await self._store.async_load() or {}
         self.enabled = self._stored.get("enabled", True)
         self.tracker = ChargeTracker(self._starting_kwh_per_pct())
+        self.overhead = ChargeOverhead(self._stored_overhead())
+        if not self._charger_power and self._stored.get("kwh_basis") != "battery":
+            # Without a charger the car's own battery power was counted all along.
+            self._stored["kwh_basis"] = "battery"
         self.meter = DrainMeter(Sample(*s) for s in self._stored.get("samples", []))
         missed = self._stored.get("last_missed_drive")
         self.last_missed_drive = dt_util.parse_datetime(missed) if missed else None
@@ -412,6 +423,53 @@ class SmartPollController:
             self._stored.pop(LEGACY_SETTING_KEY, None)
             self._save()
         return value
+
+    def _stored_overhead(self) -> dict[str, Any] | None:
+        """The charging overhead measured with this charger, or None (see charge_overhead)."""
+        stored = self._stored.get("charge_overhead") or {}
+        if stored.get("charger") != self._charger_power:
+            return None
+        return stored
+
+    def _sample_overhead(self, power_w: float | None) -> None:
+        """A car reading during a charge: measure the charging overhead (see charge_overhead).
+
+        Once it has settled, energy per 1% learned at the wall moves to the battery side, once.
+        """
+        charger_w = self._trusted_charger_w()
+        battery_w = self._battery_in_w(power_w)
+        if not self._charger_steady.steady(self._now()):
+            return
+        if charger_w is None or not self.overhead.sample(charger_w, battery_w):
+            return
+        overhead_w = self.overhead.watts_at(charger_w) or 0.0
+        if self.overhead.settled and self._stored.get("kwh_basis") != "battery":
+            factor = 1 - overhead_w / charger_w
+            self.tracker.rescale(factor)
+            self._store_kwh_per_pct(self.tracker.prior)
+            self._stored["kwh_basis"] = "battery"
+            _LOGGER.info(
+                "Charging overhead %.0f W at %.0f W: energy per 1%% now counted at the battery "
+                "(x %.3f)",
+                overhead_w,
+                charger_w,
+                factor,
+            )
+        self._stored["charge_overhead"] = {
+            "charger": self._charger_power,
+            **self.overhead.to_store(),
+        }
+        self._save()
+        self.tracker.set_power(self._now(), self._charge_power_kw())
+
+    def _battery_in_w(self, power_w: float | None) -> float | None:
+        """The car's battery power with charging positive, by the learned sign."""
+        if power_w is None:
+            return None
+        negative = self._stored.get("charging_negative")
+        if negative is None:
+            return abs(power_w)
+        return -power_w if negative else power_w
 
     def _store_kwh_per_pct(self, bands: Bands) -> None:
         """Keep the kWh per percent below and above the band edge for the next session.
@@ -730,14 +788,17 @@ class SmartPollController:
 
     def _charge_power_kw(self) -> float:
         """Power going into the battery for the charge tracker (see signals.charge_power_w)."""
+        charger_w = self._trusted_charger_w()
+        overhead_w = self.overhead.watts_at(charger_w) if charger_w is not None else None
         return (
             charge_power_w(
-                self._trusted_charger_w(),
+                charger_w,
                 _power_w(self._state(self.byd.battery_power)),
                 cable_connected=self._cable_connected(),
                 car_says=self._car_says_charging(),
                 min_power_w=self.settings.charging_min_power_w,
                 charging_negative=self._stored.get("charging_negative"),
+                overhead_w=overhead_w or 0.0,
             )
             / 1000
         )
@@ -754,6 +815,7 @@ class SmartPollController:
         elif self._charger_sign.seen_positive != seen_positive:
             self._store_charger_sign()
         power = self._charger_w()
+        self._charger_steady.power(self._now(), power)
         if power is None:
             return
         idle = power < self.settings.charging_min_power_w
@@ -1051,9 +1113,13 @@ class SmartPollController:
             ]
             self._save()
             if self.mode is Mode.CHARGING:
+                self._sample_overhead(power)
                 self.tracker.on_reading(self._now(), soc)
 
         odometer = _number(self._state(self.byd.odometer))
+        self._still.reading(
+            self._now(), odometer=odometer, speed=_number(self._state(self.byd.speed))
+        )
         # Home Assistant's clock, like the cable's: the car's own clock is not in step with it.
         if self._cable.reading(
             vehicle_on=vehicle_on, odometer=odometer, time=self._epoch(), charging=charging
@@ -1068,6 +1134,10 @@ class SmartPollController:
             self._save()
             self.issues.async_set_cable_implausible(True)
         await self._async_wake_poll(vehicle_on)
+        if self.mode is Mode.DRIVING and self._still.still(self._now()) != self._still_applied:
+            await self.async_evaluate(
+                "car on, not moving" if not self._still_applied else "car moving"
+            )
         missed = self._odometer.update(
             odometer,
             parked=self.mode is not Mode.DRIVING and not vehicle_on,
@@ -1196,6 +1266,8 @@ class SmartPollController:
         if hint is not None:
             self._wake_hints_in.add(hint)
         self._wake.start(self._now(), self.settings.wake_window, ends_early=ends_early)
+        # A phone connecting to a car that is on but not moving: a drive may be starting.
+        self._still.moved(self._now())
         if self._cancel_wake is not None:
             self._cancel_wake()
         self._cancel_wake = async_call_later(
@@ -1257,7 +1329,13 @@ class SmartPollController:
             self.home = home
             self._stored["home"] = home
             self._save()
-        await self._async_apply(self.settings.intervals(mode, home=home is True), reason)
+        still = mode is Mode.DRIVING and self._still.still(self._now())
+        if still != self._still_applied:
+            _LOGGER.info("Car on but not moving: %s (%s)", still, reason)
+            self._still_applied = still
+        await self._async_apply(
+            self.settings.intervals(mode, home=home is True, still=still), reason
+        )
         self._notify()
 
     async def _async_enter(self, mode: Mode, reason: str) -> None:
@@ -1268,6 +1346,7 @@ class SmartPollController:
 
         if mode is Mode.DRIVING:
             self._odometer.note_drive()
+            self._still.moved(self._now())
         if stale_count_restarts(previous, mode) and self.stale_refreshes:
             # async_evaluate updates the entities once the mode is entered.
             self.stale_refreshes = 0
@@ -1339,8 +1418,10 @@ class SmartPollController:
         if not self._writes.written(target, current):
             # Tried again on the next evaluation, or when the numbers come back. Often only
             # the BYD integration still starting or reloading, so a warning only once retries
-            # have run out.
-            if self._writes.misses >= MAX_WRITE_MISSES:
+            # have run out, and not while the numbers are unavailable: several evaluations in
+            # the same second used up the retries during one failed BYD refresh (4 Dec 2026),
+            # and they are written again when the numbers come back anyway.
+            if self._writes.misses >= MAX_WRITE_MISSES and current is not None:
                 log = _LOGGER.warning
             else:
                 log = _LOGGER.info if self._writes.misses == 1 else _LOGGER.debug

@@ -31,8 +31,6 @@ MIN_KWH_PER_PCT = 0.15
 MAX_KWH_PER_PCT = 3.0
 # Without a battery size: about right for a 50 kWh pack.
 DEFAULT_KWH_PER_PCT = 0.6
-# Battery energy per kWh from the wall, for the first guess from the battery size.
-CHARGE_EFFICIENCY = 0.9
 # Small enough for plug-in hybrids (8.3 kWh in some DM-i models).
 MIN_BATTERY_KWH = 5.0
 MAX_BATTERY_KWH = 250.0
@@ -47,6 +45,12 @@ ABOVE = "above"
 FIRST_STEP = 0.5
 # After an early poll, close to where the tick is expected.
 CLOSE_STEP = 0.15
+# After EARLY_BEFORE_BACKOFF early polls in a row, each further one waits twice as long, up to
+# MAX_EARLY_STEP percent's worth: the
+# last percent before full (cell balancing) can take several times the energy, and a
+# Sealion 7 was polled 24 times at 99 % on 9 Dec 2026.
+EARLY_BEFORE_BACKOFF = 3
+MAX_EARLY_STEP = 1.0
 # Aim a little past the latest expected tick, for noise in the energy measurement.
 TICK_MARGIN = 0.05
 LEARN_MAX_REL_ERROR = 0.15
@@ -75,13 +79,14 @@ def kwh_per_pct_override(value: float | None) -> float | None:
 def seed_kwh_per_pct(override: float | None, battery_kwh: float | None) -> float:
     """The kWh per percent to start learning from, for both bands.
 
-    The "energy per 1%" setting when set, else worked out from the usable battery size and
-    charging losses (an 82.5 kWh pack: 0.92 kWh), else DEFAULT_KWH_PER_PCT.
+    The "energy per 1%" setting when set, else the usable battery size over 100 (an
+    82.5 kWh pack: 0.825 kWh), else DEFAULT_KWH_PER_PCT. Energy per 1% is counted at the
+    battery: the charging overhead is taken off the charger's power (see charge_overhead).
     """
     if (typed := kwh_per_pct_override(override)) is not None:
         return typed
     if battery_kwh:
-        return clamp_kwh_per_pct(float(battery_kwh) / 100 / CHARGE_EFFICIENCY)
+        return clamp_kwh_per_pct(float(battery_kwh) / 100)
     return DEFAULT_KWH_PER_PCT
 
 
@@ -254,6 +259,8 @@ class ChargeTracker:
         # The first tick seen in each band, which that band learns from.
         self._first_tick: dict[str, Tick] = {}
         self._last_tick: Tick | None = None
+        # Early polls in a row (the SoC had not changed).
+        self._early = 0
         # When charging paused with the session kept (see pause), and whether finish has run.
         self.paused_at: float | None = None
         self._finished = False
@@ -291,6 +298,20 @@ class ChargeTracker:
     @property
     def last_tick(self) -> Tick | None:
         return self._last_tick
+
+    def rescale(self, factor: float) -> None:
+        """Multiply the kWh per percent in use, prior and learned, by `factor`.
+
+        For values learned at the wall when the charging overhead is first measured: from
+        then on the energy counted is what reaches the battery.
+        """
+        self.prior = replace(
+            self.prior, below=self.prior.below * factor, above=self.prior.above * factor
+        ).clamped()
+        self.learned = {
+            band: replace(learned, value=clamp_kwh_per_pct(learned.value * factor))
+            for band, learned in self.learned.items()
+        }
 
     def advance(self, ts: float) -> None:
         if self._ts is not None and ts > self._ts:
@@ -346,6 +367,7 @@ class ChargeTracker:
         e = self.energy
         bands = self.bands
         if self._soc is None or soc < self._soc:
+            self._early = 0
             self._soc, self._soc_energy = soc, e
             self._last_tick = None
             self._first_tick = {}
@@ -355,10 +377,16 @@ class ChargeTracker:
         if soc == self._soc:
             # Early: the tick is still ahead. The old value held up to here.
             self._soc_energy = e
-            step = CLOSE_STEP if self._last_tick is not None else FIRST_STEP
+            self._early += 1
+            if self._last_tick is None:
+                step = FIRST_STEP
+            else:
+                backoff = max(0, self._early - EARLY_BEFORE_BACKOFF)
+                step = min(MAX_EARLY_STEP, CLOSE_STEP * 2**backoff)
             self.next_poll_energy = e + step * bands.at(soc)
             return
 
+        self._early = 0
         seen_lo, seen_hi = self._soc_energy, e
         lo, hi = seen_lo, seen_hi
         prev = self._last_tick

@@ -38,6 +38,14 @@ def test_no_charger_power():
     assert issues_for(Configured(), {}) == {Issue("no_charger_power", "no_charger_power")}
 
 
+def test_polling_disabled_in_byd_vehicle():
+    switch = "switch.car_disable_polling"
+    assert issues_for(ALL, {}, polling_disabled=switch) == {
+        Issue("polling_disabled", "polling_disabled", (("entity_id", switch),))
+    }
+    assert issues_for(ALL, {}, polling_disabled=None) == set()
+
+
 def test_no_home_charger_is_not_asked_for_a_charger_sensor():
     assert issues_for(Configured(no_home_charger=True), {}) == set()
 

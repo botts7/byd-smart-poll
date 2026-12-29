@@ -30,6 +30,9 @@ Contents: [Requirements](#requirements), [Install and remove](#install-and-remov
 - **BYD Vehicle 0.0.93 or newer** is best. It applies a new poll interval at once. On 0.0.88
   to 0.0.92 its timer only picks up a new rate after its next poll, so Smart Poll sends one
   poll when it speeds the rate up; a slower rate starts after one more poll at the old rate.
+- **BYD Vehicle's "Disable polling" switch left off.** Smart Poll works by changing BYD
+  Vehicle's poll intervals, so with that switch on nothing is polled and Smart Poll is paused.
+  Repairs says so while it is on.
 
 ## Install and remove
 

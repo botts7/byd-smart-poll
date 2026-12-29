@@ -380,6 +380,7 @@ class SmartPollController:
             # Back already, so no "came back" change will come for them.
             await self.async_restore_originals()
         await self.async_evaluate("startup")
+        self._note_polling_disabled()
         self.issues.async_start()
 
     def _starting_kwh_per_pct(self) -> Bands:
@@ -694,6 +695,12 @@ class SmartPollController:
     def _polling_disabled(self) -> bool:
         return _on_off(self._state(self.byd.polling_disabled)) is True
 
+    def _note_polling_disabled(self) -> None:
+        """Repairs says so while BYD Vehicle's polling is off: Smart Poll is idle then."""
+        self.issues.async_set_polling_disabled(
+            self.byd.polling_disabled if self._polling_disabled() else None
+        )
+
     def _phone_connected(self, state: State | None) -> bool:
         if state is None or state.state in _MISSING:
             return False
@@ -1007,6 +1014,8 @@ class SmartPollController:
                 if any(self._phone_in_car.values()) or self._wake_hint_on():
                     await self._async_wake("unplugged with a phone in the car", ends_early=False)
 
+        if entity_id == self.byd.polling_disabled:
+            self._note_polling_disabled()
         if entity_id == self._charger_power:
             self._note_charger_power()
         elif entity_id in (self.byd.charging, self.byd.battery_power) and car_data_changed(

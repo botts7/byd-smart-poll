@@ -185,6 +185,10 @@
       "title": "{car}: {entity_id} is unavailable",
       "description": "{entity_id} is set up as the {use} signal, but it has been unavailable for 6 hours or more. Check the device or integration it comes from. This goes away on its own once it is back."
     },
+    "polling_disabled": {
+      "title": "{car}: polling is disabled in BYD Vehicle",
+      "description": "The BYD Vehicle switch {entity_id} is on, so BYD Vehicle sends no polls and Smart Poll is paused. Smart Poll works by changing BYD Vehicle's poll intervals, so it needs that switch off.\n\nTurn it off on the car's device page under Settings, Devices and services, BYD Vehicle. This goes away by itself once it is off."
+    },
     "cable_implausible": {
       "title": "{car}: cable sensor does not match the car",
       "description": "{entity_id} said the cable was plugged in while {car} was on or moving. It may be stuck, or belong to a charger another car also uses. Until it next turns off, it is not used to tell when the car is at home or to hold off fast polling.\n\nIf this keeps happening, remove the cable sensor under Settings, Devices and services, BYD Smart Poll, Configure. This goes away by itself once the sensor turns off. It comes back if it happens again."

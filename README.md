@@ -64,8 +64,8 @@ All of these can be changed under Configure.
   reached. After two of Smart Poll's own polls in a row bring back the same reading while
   driving or charging, **Car data stale** turns on. Charge polls that bring nothing new back off (2 min, doubling up to 30 min).
 
-Telemetry polls from here are never closer than 60 s apart. The BYD Vehicle "Disable polling" switch is
-respected. The **Smart polling** switch turns this off and puts back the intervals you had
+Telemetry polls from here are never closer than 60 s apart. BYD Vehicle's "Disable polling" switch must be
+left off: while it is on, Smart Poll is paused and Repairs says so. The **Smart polling** switch turns this off and puts back the intervals you had
 before. Removing or disabling the integration does the same.
 
 ## Signals

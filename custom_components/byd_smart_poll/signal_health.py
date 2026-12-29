@@ -17,6 +17,7 @@ UNAVAILABLE_LIMIT = 6 * 3600
 NO_CHARGER_POWER = "no_charger_power"
 CHARGER_NOT_THIS_CAR = "charger_not_this_car"
 CABLE_IMPLAUSIBLE = "cable_implausible"
+POLLING_DISABLED = "polling_disabled"
 
 
 class Role(StrEnum):
@@ -86,14 +87,18 @@ def issues_for(
     *,
     charger_implausible: bool = False,
     cable_implausible: bool = False,
+    polling_disabled: str | None = None,
 ) -> set[Issue]:
     """The issues that apply. An entity with no status yet (not checked) counts as working.
 
     `charger_implausible` is ChargerCheck.implausible: the charger showed power while the car
     said it was not charging. `cable_implausible`: the cable sensor said connected while the
-    car was on or moving.
+    car was on or moving. `polling_disabled`: the BYD Vehicle "Disable polling" switch, while
+    it is on (Smart Poll then sends no polls at all).
     """
     issues: set[Issue] = set()
+    if polling_disabled:
+        issues.add(Issue(POLLING_DISABLED, POLLING_DISABLED, (("entity_id", polling_disabled),)))
     if not configured.charger_power:
         if not configured.no_home_charger:
             issues.add(Issue(NO_CHARGER_POWER, NO_CHARGER_POWER))

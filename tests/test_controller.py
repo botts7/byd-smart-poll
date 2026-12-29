@@ -555,3 +555,25 @@ def test_unavailable_numbers_do_not_warn(setup, caplog):
         # Written again once they come back: see the reload mid-drive test above.
 
     asyncio.run(run())
+
+
+def test_byd_polling_disabled_raises_and_clears_the_repairs_issue(setup):
+    hass, controller, _later = setup
+    switch = "switch.car_disable_polling"
+    controller.byd = replace(controller.byd, polling_disabled=switch)
+    seen: list[str | None] = []
+    controller.issues.async_set_polling_disabled = seen.append
+
+    def flip(state: str) -> SimpleNamespace:
+        old = hass.data.get(switch)
+        hass.set(switch, state)
+        return SimpleNamespace(
+            data={"entity_id": switch, "old_state": old, "new_state": hass.data[switch]}
+        )
+
+    async def run():
+        await controller._async_state_changed(flip("on"))
+        await controller._async_state_changed(flip("off"))
+
+    asyncio.run(run())
+    assert seen == [switch, None]

@@ -97,6 +97,8 @@ class IssueWatcher:
         # Set by the controller when the cable sensor said connected while the car was on or
         # moving, until the sensor next turns off (see CableCheck).
         self.cable_implausible = False
+        # The BYD Vehicle "Disable polling" switch while it is on, set by the controller.
+        self.polling_disabled: str | None = None
         self._active: set[str] = set()
         # For registered entities that have no state at all yet.
         self._no_state_since: dict[str, float] = {}
@@ -141,6 +143,14 @@ class IssueWatcher:
             self.async_check()
 
     @callback
+    def async_set_polling_disabled(self, switch: str | None) -> None:
+        if switch == self.polling_disabled:
+            return
+        self.polling_disabled = switch
+        if self._running:
+            self.async_check()
+
+    @callback
     def async_stop(self) -> None:
         self._running = False
         for unsub in self._unsubs:
@@ -172,6 +182,7 @@ class IssueWatcher:
                 self.statuses,
                 charger_implausible=self.charger_implausible,
                 cable_implausible=self.cable_implausible,
+                polling_disabled=self.polling_disabled,
             )
         }
         for issue_id, issue in wanted.items():
